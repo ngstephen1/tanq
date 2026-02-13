@@ -3,6 +3,35 @@ __pycache__/
 *.py[cod]
 *$py.class
 
+.vscode/
+*.code-workspace
+ 
+__pycache__/
+*.pyc
+
+# data & outputs
+data/
+outputs/
+test_data/
+*.jsonl
+*.json
+*.pt
+*.bin
+*.ckpt
+
+# envs
+.venv/
+.env
+.vscode/step.sh
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Data + outputs (keep local, don't commit)
+data/
+outputs/
+test_data/
+
 # Distribution / packaging
 .Python
 build/
@@ -22,3 +51,4 @@ share/python-wheels/
 .installed.cfg
 *.egg
 MANIFEST
+.vscode/step.sh

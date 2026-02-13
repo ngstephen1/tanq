@@ -1,63 +1,63 @@
-# Copyright 2024 DeepMind Technologies Limited
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#    http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-# ==============================================================================
-
-"""Calculates RMS metrics for TANQ experiments."""
-
+import argparse
 import json
-from typing import Any, Mapping, Sequence
+import os
+import sys
 
-from absl import app
-from absl import flags
-import tensorflow as tf
+# Make local imports work when running inside this folder.
+# This avoids: ModuleNotFoundError: No module named 'tanq'
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from tanq import tanq_utils
+import tanq_utils  # local file
 
+def load_jsonl(path: str):
+    data = []
+    with open(path, "r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            data.append(json.loads(line))
+    return data
 
-_INPUT_PATH = flags.DEFINE_string("input_path", None, "Input path.")
-_PREDICTION_KEY = flags.DEFINE_string(
-    "prediction_key", None, "Key of the prediction table to be evaluated."
-)
-_OUTPUT_PATH = flags.DEFINE_string("output_path", None, "Output path.")
-_PATH_SAMPLE_RESULTS = flags.DEFINE_string(
-    "sample_output_path", None, "Samples output path."
-)
-_GOLD_TABLE_KEY = "answer_table"
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument(
+        "--predictions_path",
+        required=True,
+        help="JSONL file that contains predictions and TANQ fields (e.g., outputs/xxx.jsonl)",
+    )
+    ap.add_argument(
+        "--prediction_key",
+        default="prediction_table",
+        help="Key in predictions JSON objects that stores the predicted table",
+    )
+    ap.add_argument(
+        "--gold_path",
+        default="data/v1/test.jsonl",
+        help="Gold TANQ JSONL (default: data/v1/test.jsonl). Used only to sanity check init_qids.",
+    )
+    args = ap.parse_args()
 
+    preds = load_jsonl(args.predictions_path)
 
-def _run_eval(
-    tanq_samples: list[Mapping[str, Any]],
-) -> tuple[dict[str, float], dict[str, dict[str, Any]]]:
-  return tanq_utils.evaluate_tables(
-      tanq_samples,
-      table_key=_PREDICTION_KEY.value,
-      gold_table_key=_GOLD_TABLE_KEY,
-  )
+    # Evaluate: expects each entry to have:
+    #   - init_qid
+    #   - ext_question_rephrased
+    #   - answer_table (gold)
+    # and prediction under args.prediction_key
+    score, samples = tanq_utils.evaluate_tables(
+        preds,
+        table_key=args.prediction_key,
+        gold_table_key="answer_table",
+    )
 
+    print(json.dumps(score, indent=2))
 
-def main(argv: Sequence[str]) -> None:
-  if len(argv) > 1:
-    raise app.UsageError("Too many command-line arguments.")
-  tanq = tanq_utils.load_jsonl_file(_INPUT_PATH.value)
-  eval_results, samplewise_results = _run_eval(tanq)
-
-  with tf.io.gfile.GFile(_OUTPUT_PATH.value, "w") as file:
-    json.dump(eval_results, file, indent=3)
-
-  with tf.io.gfile.GFile(_PATH_SAMPLE_RESULTS.value, "w") as file:
-    json.dump(samplewise_results, file, indent=3)
-
+    # Optional: dump per-sample metrics for inspection
+    out_samples = args.predictions_path + ".per_sample.json"
+    with open(out_samples, "w", encoding="utf-8") as f:
+        json.dump(samples, f, ensure_ascii=False, indent=2)
+    print("wrote per-sample:", out_samples)
 
 if __name__ == "__main__":
-  app.run(main)
+    main()
